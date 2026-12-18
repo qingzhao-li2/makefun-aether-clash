@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Aether Clash — Card Duel</title>
+<style>
+  /* ============ Aether Clash — single-file card duel prototype ============
+     No external libraries, fonts, images or network requests. Offline-safe.
+     ADAPT (tomorrow): theme/colors in :root, cards in CARD_POOL,
+     enemies in ENEMIES, balance in CONFIG — all in the <script> below. */
+  :root{
+    --bg:#12101f; --bg2:#1c1836; --panel:#221d42; --panel2:#2b2454;
+    --ink:#f4f1ff; --muted:#b9b2d9; --gold:#ffc94d; --red:#ff5d73;
+    --green:#4ade80; --blue:#5ec8ff; --violet:#b388ff;
+    --fire:#ff7a45; --water:#4db8ff; --nature:#5fd97a; --arcane:#c39bff;
+    --common:#9aa3b8; --rare:#4db8ff; --epic:#c39bff; --legendary:#ffc94d;
+    --radius:16px;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    color:var(--ink); min-height:100vh; overflow-x:hidden;
+    background:
+      radial-gradient(900px 500px at 15% -10%, #3a2a72 0%, transparent 60%),
+      radial-gradient(800px 500px at 110% 10%, #173a5e 0%, transparent 55%),
+      radial-gradient(700px 600px at 50% 115%, #4a1e4e 0%, transparent 60%),
+      linear-gradient(180deg,var(--bg2),var(--bg));
+  }
+  #app{max-width:980px;margin:0 auto;padding:12px 12px 20px}
+  header{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}
+  .logo{font-size:26px;font-weight:900;letter-spacing:.5px}
+  .logo .spark{color:var(--gold)}
+  .logo small{display:block;font-size:11px;font-weight:600;color:var(--muted);letter-spacing:2px;text-transform:uppercase}
+  .topbtns{display:flex;gap:8px;flex-wrap:wrap}
+  button{font:inherit;cursor:pointer;border:none;border-radius:12px}
+  .btn{background:linear-gradient(180deg,#6d5cff,#4b38d6);color:#fff;font-weight:800;
+       padding:11px 18px;box-shadow:0 4px 0 #2c1f8f,0 8px 18px rgba(0,0,0,.35);transition:transform .08s,filter .15s}
+  .btn:hover{filter:brightness(1.12)} .btn:active{transform:translateY(3px);box-shadow:0 1px 0 #2c1f8f}
+  .btn:disabled{opacity:.45;cursor:not-allowed;filter:grayscale(.4)}
+  .btn.ghost{background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.18);color:var(--ink);padding:9px 14px}
+  .btn.gold{background:linear-gradient(180deg,#ffd873,#f0a832);color:#3a2400;box-shadow:0 4px 0 #9a6508,0 8px 18px rgba(0,0,0,.35)}
+  .btn.big{font-size:19px;padding:15px 34px;border-radius:16px}
+  .pill{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.08);
+        border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:5px 12px;font-size:13px;font-weight:700}
+  .hud{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+  .hud .spacer{flex:1}
+
+  /* ---------- arena / fighters ---------- */
+  .arena{position:relative;background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.02));
+         border:1px solid rgba(255,255,255,.12);border-radius:20px;padding:14px;overflow:hidden}
+  .arena::before{content:"";position:absolute;inset:auto -20% -55% -20%;height:70%;
+    background:radial-gradient(closest-side,rgba(140,110,255,.35),transparent);pointer-events:none}
+  .fighter{display:flex;gap:14px;align-items:center;position:relative}
+  .avatar{width:92px;height:92px;flex:0 0 auto;border-radius:22px;display:grid;place-items:center;
+          font-size:52px;background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.28),rgba(255,255,255,.04) 60%),var(--panel2);
+          border:2px solid rgba(255,255,255,.18);box-shadow:0 10px 24px rgba(0,0,0,.4);position:relative}
+  .avatar.enemy{border-color:rgba(255,93,115,.55)}
+  .avatar.player{border-color:rgba(94,200,255,.55)}
+  .avatar .elem{position:absolute;right:-8px;top:-8px;width:32px;height:32px;border-radius:50%;
+    display:grid;place-items:center;font-size:17px;background:#191433;border:2px solid rgba(255,255,255,.25)}
+  .finfo{flex:1;min-width:0}
+  .fname{font-size:20px;font-weight:900;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .intent{font-size:13px;font-weight:800;background:rgba(255,93,115,.16);color:#ffb3bf;
+          border:1px solid rgba(255,93,115,.45);border-radius:999px;padding:3px 10px}
+  .intent.calm{background:rgba(94,200,255,.14);color:#bfe7ff;border-color:rgba(94,200,255,.4)}
+  .barwrap{margin-top:7px;background:rgba(0,0,0,.45);border-radius:999px;height:20px;position:relative;overflow:hidden;
+           box-shadow:inset 0 0 0 1px rgba(255,255,255,.15)}
+  .bar{height:100%;border-radius:999px;transition:width .55s cubic-bezier(.2,.9,.3,1)}
+  .bar.hp{background:linear-gradient(90deg,#ff5d73,#ff9a5c)}
+  .bar.hp.player{background:linear-gradient(90deg,#2fd67c,#a7e85c)}
+  .bar.ghost{position:absolute;top:0;left:0;background:rgba(255,255,255,.55);transition:width .9s ease .35s}
+  .barlabel{position:absolute;inset:0;display:grid;place-items:center;font-size:12.5px;font-weight:900;
+            text-shadow:0 1px 3px rgba(0,0,0,.8);letter-spacing:.4px}
+  .statusrow{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px;min-height:24px}
+  .status{font-size:12px;font-weight:800;border-radius:999px;padding:3px 9px;background:rgba(255,255,255,.09);
+          border:1px solid rgba(255,255,255,.16)}
+  .status.shield{color:#bfe7ff;border-color:rgba(94,200,255,.5)}
+  .status.burn{color:#ffc4a3;border-color:rgba(255,122,69,.55)}
+  .status.weak{color:#e2d4ff;border-color:rgba(195,155,255,.5)}
+  .vs{display:flex;align-items:center;gap:12px;margin:12px 2px;color:var(--muted);font-weight:900;letter-spacing:2px;font-size:12px}
+  .vs::before,.vs::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.25),transparent)}
+  .shake{animation:shake .45s}
+  @keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-7px)}45%{transform:translateX(6px)}70%{transform:translateX(-4px)}}
+  .flash{animation:flash .45s}
+  @keyframes flash{0%{filter:brightness(2.2) saturate(.3)}100%{filter:none}}
+  .floater{position:absolute;font-weight:1000;font-size:30px;pointer-events:none;z-index:30;
+           text-shadow:0 2px 0 rgba(0,0,0,.55),0 0 18px rgba(0,0,0,.35);animation:floatUp 1.05s ease-out forwards}
+  @keyframes floatUp{0%{opacity:0;transform:translate(-50%,6px) scale(.7)}18%{opacity:1;transform:translate(-50%,0) scale(1.15)}
+                     100%{opacity:0;transform:translate(-50%,-64px) scale(1)}}
+
+  /* ---------- message / combo ---------- */
+  #log{margin:12px 2px 0;min-height:44px;background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.1);
+       border-radius:14px;padding:9px 14px;font-size:15px;line-height:1.45}
+  #log b{color:var(--gold)}
+  .combo{font-weight:900;color:var(--gold)}
+  .energy{display:flex;gap:5px;align-items:center}
+  .orb{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;
+       background:radial-gradient(circle at 35% 30%,#fff3c4,#ffc94d 55%,#c07f10);color:#5a3a00;
+       box-shadow:0 0 12px rgba(255,201,77,.55);transition:.25s}
+  .orb.spent{background:rgba(255,255,255,.1);color:transparent;box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}
+
+  /* ---------- hand / cards ---------- */
+  .handwrap{margin-top:14px}
+  .handhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+  #hand{display:flex;gap:12px;overflow-x:auto;padding:14px 4px 16px;scroll-snap-type:x proximity;
+        scrollbar-width:thin;min-height:196px}
+  .card{flex:0 0 132px;width:132px;height:198px;border-radius:16px;position:relative;cursor:pointer;
+        scroll-snap-align:center;color:#fff;padding:10px 10px 8px;display:flex;flex-direction:column;
+        border:3px solid var(--common);transition:transform .16s,box-shadow .16s,filter .16s;
+        box-shadow:0 10px 22px rgba(0,0,0,.45);user-select:none}
+  .card:hover{transform:translateY(-12px) scale(1.04);z-index:5}
+  .card.selected{transform:translateY(-16px) scale(1.06);outline:3px solid #fff;z-index:6}
+  .card.unaffordable{filter:grayscale(.75) brightness(.62)}
+  .card.unaffordable:hover{transform:translateY(-4px)}
+  .card.rarity-common{border-color:var(--common)}
+  .card.rarity-rare{border-color:var(--rare);box-shadow:0 0 16px rgba(77,184,255,.45),0 10px 22px rgba(0,0,0,.45)}
+  .card.rarity-epic{border-color:var(--epic);box-shadow:0 0 20px rgba(195,155,255,.55),0 10px 22px rgba(0,0,0,.45)}
+  .card.rarity-legendary{border-color:var(--legendary);box-shadow:0 0 24px rgba(255,201,77,.65),0 10px 22px rgba(0,0,0,.45)}
+  .card.el-fire{background:linear-gradient(165deg,#7a2b12,#3d1408 70%)}
+  .card.el-water{background:linear-gradient(165deg,#144a7a,#0a2440 70%)}
+  .card.el-nature{background:linear-gradient(165deg,#1c5c33,#0c2e1a 70%)}
+  .card.el-arcane{background:linear-gradient(165deg,#4a2a7a,#221040 70%)}
+  .card .cost{position:absolute;left:-8px;top:-8px;width:34px;height:34px;border-radius:50%;z-index:2;
+    background:radial-gradient(circle at 35% 30%,#fff3c4,#ffc94d 55%,#c07f10);color:#4a2f00;
+    display:grid;place-items:center;font-weight:1000;font-size:17px;border:2px solid #fff2cf;
+    box-shadow:0 3px 8px rgba(0,0,0,.5)}
+  .card .rarity{position:absolute;right:8px;top:7px;font-size:9.5px;font-weight:900;letter-spacing:1px;
+    text-transform:uppercase;opacity:.92}
+  .card .icon{font-size:44px;text-align:center;margin:14px 0 2px;filter:drop-shadow(0 4px 6px rgba(0,0,0,.5))}
+  .card .cname{font-weight:900;font-size:15px;text-align:center;line-height:1.15;min-height:34px;
+    display:flex;align-items:center;justify-content:center}
+  .card .ctype{text-align:center;font-size:10.5px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;opacity:.85}
+  .card .ctext{font-size:12px;line-height:1.35;text-align:center;margin-top:5px;color:#f2eeff}
+  .card .ctext b{color:var(--gold);font-size:13.5px}
+  .card .counter{margin-top:auto;text-align:center;font-size:11px;font-weight:900;color:#ffe28a}
+  .card.playing{animation:playCard .5s ease-in forwards;pointer-events:none}
+  @keyframes playCard{40%{transform:translateY(-46px) scale(1.12) rotate(-2deg);opacity:1}
+                      100%{transform:translateY(-90px) scale(.7) rotate(3deg);opacity:0}}
+  .card.drawn{animation:drawIn .45s ease-out}
+  @keyframes drawIn{from{opacity:0;transform:translateY(34px) rotate(3deg)}to{opacity:1;transform:none}}
+
+  /* ---------- overlays / screens ---------- */
+  .overlay{position:fixed;inset:0;background:rgba(8,6,20,.78);backdrop-filter:blur(5px);z-index:50;
+           display:grid;place-items:center;padding:16px;overflow-y:auto}
+  .sheet{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid rgba(255,255,255,.18);
+         border-radius:22px;max-width:680px;width:100%;padding:26px 24px;box-shadow:0 24px 60px rgba(0,0,0,.6);
+         text-align:center;margin:auto}
+  .sheet h1{margin:0 0 4px;font-size:38px;font-weight:1000}
+  .sheet h2{margin:0 0 10px;font-size:29px;font-weight:1000}
+  .sheet p{color:var(--muted);line-height:1.55;margin:8px 0}
+  .rules{text-align:left;margin:16px auto;max-width:520px;display:grid;gap:9px;font-size:15.5px;line-height:1.45}
+  .rules div{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:13px;padding:10px 14px}
+  .diffrow{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:14px 0}
+  .diff{padding:12px 18px;border-radius:14px;background:rgba(255,255,255,.07);color:var(--ink);
+        border:2px solid rgba(255,255,255,.16);font-weight:900;min-width:128px}
+  .diff small{display:block;font-weight:600;color:var(--muted);margin-top:3px;font-size:12px}
+  .diff.sel{border-color:var(--gold);background:rgba(255,201,77,.14)}
+  .draftrow{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin:18px 0 6px}
+  .draftrow .card{flex-basis:150px;width:150px;height:206px}
+  .draftrow .card:hover{transform:translateY(-10px) scale(1.05)}
+  .hidden{display:none!important}
+  footer{text-align:center;color:var(--muted);font-size:12.5px;margin-top:16px;line-height:1.6}
+  @media (max-width:560px){
+    .logo{font-size:21px} .avatar{width:68px;height:68px;font-size:38px;border-radius:18px}
+    .fname{font-size:17px} .card{flex-basis:118px;width:118px;height:170px}
+    .card .icon{font-size:36px} .sheet h1{font-size:30px} #hand{min-height:182px}
+    .btn.big{width:100%} .draftrow .card{flex-basis:132px;width:132px;height:188px}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="logo"><span class="spark">✦</span> AETHER CLASH<small>Elemental Card Duel</small></div>
+    <div class="topbtns">
+      <button class="btn ghost" id="soundBtn" title="Sound on/off">🔊 Sound</button>
+      <button class="btn ghost" id="helpBtn">❓ How to play</button>
+      <button class="btn ghost" id="restartBtn">↻ New run</button>
+    </div>
+  </header>
+
+  <div class="hud">
+    <span class="pill">🏆 Level <b id="hudLevel">1</b></span>
+    <span class="pill">⭐ Score <b id="hudScore">0</b></span>
+    <span class="pill">🂠 Deck <b id="hudDeck">0</b></span>
+    <span class="pill">♻ Discard <b id="hudDiscard">0</b></span>
+    <span class="spacer"></span>
+    <span class="pill combo" id="comboPill">Combo ×0 — play cards to build power</span>
+  </div>
+
+  <section class="arena" id="arena">
+    <div class="fighter" id="enemyBox">
+      <div class="avatar enemy" id="enemyAvatar">👺<span class="elem" id="enemyElem">🔥</span></div>
+      <div class="finfo">
+        <div class="fname"><span id="enemyName">Ember Imp</span><span class="intent" id="enemyIntent">⚔️ Attacks for 7</span></div>
+        <div class="barwrap"><div class="bar ghost" id="enemyGhost"></div><div class="bar hp" id="enemyHp"></div>
+          <div class="barlabel" id="enemyHpLabel">45 / 45</div></div>
+        <div class="statusrow" id="enemyStatus"></div>
+      </div>
+    </div>
+
+    <div class="vs">✦ &nbsp;VS&nbsp; ✦</div>
+
+    <div class="fighter" id="playerBox">
+      <div class="avatar player" id="playerAvatar">🧙<span class="elem">✨</span></div>
+      <div class="finfo">
+        <div class="fname"><span>You, the Aether Mage</span><span class="intent calm" id="turnLabel">Your turn</span></div>
+        <div class="barwrap"><div class="bar ghost" id="playerGhost"></div><div class="bar hp player" id="playerHp"></div>
+          <div class="barlabel" id="playerHpLabel">60 / 60</div></div>
+        <div class="statusrow" id="playerStatus"></div>
+      </div>
+    </div>
+    <div id="log">Welcome, mage. Pick a difficulty and start your run!</div>
+  </section>
+
+  <section class="handwrap">
+    <div class="handhead">
+      <strong>Your hand</strong>
+      <span class="energy" id="energyOrbs" title="Energy"></span>
+      <span class="pill">⚡ <b id="energyLabel">3 / 3</b></span>
+      <span class="spacer" style="flex:1"></span>
+      <button class="btn gold" id="endTurnBtn">End Turn ▶</button>
+    </div>
+    <div id="hand" aria-label="Your cards"></div>
+    <p style="color:var(--muted);font-size:13px;margin:0 2px">
+      Tap a card to play it. <b style="color:var(--gold)">Counter element = +50% damage</b>
+      (💧 beats 🔥 · 🔥 beats 🌿 · 🌿 beats 💧). Every extra card you play in one turn adds
+      <b style="color:var(--gold)">+1 power</b> — play cheap cards first!
+    </p>
+  </section>
+
+  <footer>Aether Clash · a 3–5 minute duel · beat each foe, draft a new card, climb as far as you can.</footer>
+</div>
+
+<!-- Start / help overlay -->
+<div class="overlay" id="startOverlay">
+  <div class="sheet">
+    <h1>✦ AETHER CLASH ✦</h1>
+    <p>An elemental card duel. Outsmart the foe, chain your combo, draft stronger cards, and climb the tower.</p>
+    <div class="rules">
+      <div>⚡ <b>Energy:</b> you get <b>3 ⚡</b> each turn. Tap cards in your hand to play them, then press <b>End Turn</b>.</div>
+      <div>👁️ <b>Read the intent:</b> the foe shows its next move above its health bar. Block big hits with 🛡️ Shield.</div>
+      <div>🌊 <b>Element counter:</b> 💧 beats 🔥, 🔥 beats 🌿, 🌿 beats 💧 — counter attacks deal <b>+50% damage</b>.</div>
+      <div>🔥 <b>Combo:</b> each extra card played in the same turn gains <b>+1 power</b>. Cheap cards first, big finisher last!</div>
+      <div>🃏 <b>Draft:</b> win a duel to heal and add 1 of 3 new cards to your deck. Foes get stronger every level.</div>
+    </div>
+    <div class="diffrow" id="diffRow">
+      <button class="diff" data-diff="easy">🌱 Easy<small>Relaxed foes · 70 HP</small></button>
+      <button class="diff sel" data-diff="normal">⚔️ Normal<small>Fair fight · 60 HP</small></button>
+      <button class="diff" data-diff="hard">💀 Hard<small>Brutal foes · 55 HP</small></button>
+    </div>
+    <button class="btn gold big" id="startBtn">▶ Start Duel</button>
+  </div>
+</div>
+
+<!-- Draft overlay -->
+<div class="overlay hidden" id="draftOverlay">
+  <div class="sheet">
+    <h2 id="draftTitle">🏆 Victory!</h2>
+    <p id="draftText">You heal 10 HP. Choose 1 card to add to your deck:</p>
+    <div class="draftrow" id="draftRow"></div>
+    <button class="btn ghost" id="skipDraftBtn">Skip (heal +6 more instead)</button>
+  </div>
+</div>
+
+<!-- Game over overlay -->
+<div class="overlay hidden" id="overOverlay">
+  <div class="sheet">
+    <h2 id="overTitle">💀 Defeated</h2>
+    <p id="overText"></p>
+    <div class="rules" style="max-width:360px">
+      <div>🏆 Level reached: <b id="overLevel">1</b></div>
+      <div>⭐ Final score: <b id="overScore">0</b></div>
+      <div>🃏 Cards in deck: <b id="overDeck">0</b></div>
+    </div>
+    <button class="btn gold big" id="againBtn">↻ Play Again</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ================= CONFIG — balance knobs (edit freely) ================= */
+const CONFIG = {
+  energyPerTurn: 3,
+  openingHand: 5,
+  drawPerTurn: 2,
+  maxHand: 8,
+  healOnWin: 10,
+  skipDraftHeal: 6,
+  counterBonus: 1.5,          // +50% damage vs countered element
+  difficulties: {
+    easy:   { playerHp: 70, enemyHpMul: 0.85, enemyAtkMul: 0.8 },
+    normal: { playerHp: 60, enemyHpMul: 1.0,  enemyAtkMul: 1.0 },
+    hard:   { playerHp: 55, enemyHpMul: 1.15, enemyAtkMul: 1.25 }
+  }
+};
+
+/* ================= CARDS =================
+   type: attack | shield | heal | special
+   element: fire | water | nature | arcane (arcane never counters / is never countered)
+   fx: extra effects — burn (damage/turn), weak (foe attacks less),
+       draw, energy, shieldSelf, healSelf, pierce (ignores shield)        */
+const CARD_POOL = [
+  { id:"ember",    name:"Ember Bolt",    icon:"🔥", cost:1, rarity:"common",    element:"fire",   type:"attack",  power:6,  text:"Deal <b>6</b> damage." },
+  { id:"splash",   name:"Splash Jet",    icon:"💧", cost:1, rarity:"common",    element:"water",  type:"attack",  power:6,  text:"Deal <b>6</b> damage." },
+  { id:"thorn",    name:"Thorn Lash",    icon:"🌿", cost:1, rarity:"common",    element:"nature", type:"attack",  power:6,  text:"Deal <b>6</b> damage." },
+  { id:"spark",    name:"Spark Jab",     icon:"⚡", cost:0, rarity:"common",    element:"arcane", type:"attack",  power:3,  text:"Deal <b>3</b> damage. Free!" },
+  { id:"ward",     name:"Aether Ward",   icon:"🛡️", cost:1, rarity:"common",    element:"arcane", type:"shield",  power:8,  text:"Gain <b>8</b> shield." },
+  { id:"bark",     name:"Bark Skin",     icon:"🌳", cost:1, rarity:"common",    element:"nature", type:"shield",  power:7,  text:"Gain <b>7</b> shield, heal <b>2</b>.", fx:{healSelf:2} },
+  { id:"mend",     name:"Mending Rain",  icon:"🌧️", cost:1, rarity:"common",    element:"water",  type:"heal",    power:7,  text:"Heal <b>7</b> HP." },
+  { id:"insight",  name:"Insight",       icon:"🔮", cost:1, rarity:"common",    element:"arcane", type:"special", power:0,  text:"Draw <b>2</b> cards.", fx:{draw:2} },
+  { id:"fireball", name:"Fireball",      icon:"☄️", cost:2, rarity:"rare",      element:"fire",   type:"attack",  power:13, text:"Deal <b>13</b> damage." },
+  { id:"tidal",    name:"Tidal Crash",   icon:"🌊", cost:2, rarity:"rare",      element:"water",  type:"attack",  power:11, text:"Deal <b>11</b> damage, apply <b>Weak</b>.", fx:{weak:2} },
+  { id:"vine",     name:"Vine Snare",    icon:"🪢", cost:2, rarity:"rare",      element:"nature", type:"attack",  power:10, text:"Deal <b>10</b> damage, gain <b>5</b> shield.", fx:{shieldSelf:5} },
+  { id:"ignite",   name:"Ignite",        icon:"🧨", cost:1, rarity:"rare",      element:"fire",   type:"attack",  power:4,  text:"Deal <b>4</b>, apply <b>Burn 3</b> (3/turn).", fx:{burn:3} },
+  { id:"frost",    name:"Frostbite",     icon:"❄️", cost:1, rarity:"rare",      element:"water",  type:"attack",  power:5,  text:"Deal <b>5</b>, apply <b>Weak 3</b>.", fx:{weak:3} },
+  { id:"surge",    name:"Mana Surge",    icon:"🌀", cost:0, rarity:"rare",      element:"arcane", type:"special", power:0,  text:"Gain <b>+2 ⚡</b> this turn.", fx:{energy:2} },
+  { id:"bulwark",  name:"Bulwark",       icon:"🏰", cost:2, rarity:"rare",      element:"arcane", type:"shield",  power:16, text:"Gain <b>16</b> shield." },
+  { id:"bloom",    name:"Life Bloom",    icon:"🌸", cost:2, rarity:"rare",      element:"nature", type:"heal",    power:13, text:"Heal <b>13</b> HP, draw <b>1</b>.", fx:{draw:1} },
+  { id:"meteor",   name:"Meteor Fall",   icon:"🌋", cost:3, rarity:"epic",      element:"fire",   type:"attack",  power:20, text:"Deal <b>20</b> damage. Apply <b>Burn 2</b>.", fx:{burn:2} },
+  { id:"abyss",    name:"Abyss Spear",   icon:"🔱", cost:3, rarity:"epic",      element:"water",  type:"attack",  power:17, text:"Deal <b>17</b> damage. <b>Pierces</b> shield.", fx:{pierce:true} },
+  { id:"elder",    name:"Elder's Wrath", icon:"🦉", cost:3, rarity:"epic",      element:"nature", type:"attack",  power:15, text:"Deal <b>15</b>, heal <b>6</b>, gain <b>6</b> shield.", fx:{healSelf:6,shieldSelf:6} },
+  { id:"nova",     name:"Aether Nova",   icon:"💥", cost:3, rarity:"epic",      element:"arcane", type:"attack",  power:16, text:"Deal <b>16</b> damage, draw <b>1</b>.", fx:{draw:1} },
+  { id:"phoenix",  name:"Phoenix Heart", icon:"🐦‍🔥", cost:2, rarity:"legendary", element:"fire",   type:"heal",    power:16, text:"Heal <b>16</b> HP, gain <b>+1 ⚡</b>.", fx:{energy:1} },
+  { id:"dragon",   name:"Dragon Breath", icon:"🐉", cost:3, rarity:"legendary", element:"arcane", type:"attack",  power:24, text:"Deal <b>24</b> damage!" }
+];
+const STARTER_DECK = ["ember","ember","splash","splash","thorn","thorn","spark","ward","ward","bark","mend","insight","fireball","tidal"];
+const cardById = id => CARD_POOL.find(c => c.id === id);
+
+/* ================= ENEMIES (cycle with scaling after the last) ================= */
+const ENEMIES = [
+  { name:"Ember Imp",      icon:"👺", element:"fire",   hp:40, atk:9,  shield:6 },
+  { name:"Moss Golem",     icon:"🗿", element:"nature", hp:54, atk:10,  shield:10 },
+  { name:"Tide Serpent",   icon:"🐍", element:"water",  hp:50, atk:12, shield:6 },
+  { name:"Thorn Witch",    icon:"🧙‍♀️", element:"nature", hp:58, atk:13, shield:8 },
+  { name:"Magma Brute",    icon:"🌋", element:"fire",   hp:72, atk:15, shield:10 },
+  { name:"Abyss Leviathan",icon:"🦑", element:"water",  hp:80, atk:16, shield:12 },
+  { name:"Aether Dragon",  icon:"🐲", element:"arcane", hp:94, atk:18, shield:14 }
+];
+const ELEMENT_ICON = { fire:"🔥", water:"💧", nature:"🌿", arcane:"✨" };
+const BEATS = { water:"fire", fire:"nature", nature:"water" }; // key beats value
+
+/* ================= STATE ================= */
+let S = null;
+let difficulty = "normal";
+let soundOn = true;
+let audioCtx = null;
+
+function newRun(){
+  ["draftOverlay", "overOverlay"].forEach(id => $(id).classList.add("hidden"));
+  const d = CONFIG.difficulties[difficulty];
+  S = {
+    level: 1, score: 0, turn: 1, busy: false, over: false,
+    player: { hp: d.playerHp, maxHp: d.playerHp, shield: 0 },
+    enemy: null,
+    deck: shuffle(STARTER_DECK.slice()), hand: [], discard: [],
+    energy: CONFIG.energyPerTurn, maxEnergy: CONFIG.energyPerTurn,
+    combo: 0, intent: null
+  };
+  startLevel();
+  log(`A new run begins on <b>${difficulty}</b>. Beat the foe, draft a card, climb!`);
+}
+
+function startLevel(){
+  const base = ENEMIES[(S.level - 1) % ENEMIES.length];
+  const cycle = Math.floor((S.level - 1) / ENEMIES.length);
+  const d = CONFIG.difficulties[difficulty];
+  const hp = Math.round((base.hp + cycle * 22 + (S.level - 1) * 4) * d.enemyHpMul);
+  S.enemy = {
+    name: cycle ? base.name + " +" + cycle : base.name,
+    icon: base.icon, element: base.element,
+    hp, maxHp: hp, shield: 0, burn: 0, weak: 0,
+    atk: Math.round((base.atk + cycle * 3 + (S.level - 1)) * d.enemyAtkMul),
+    shieldGain: base.shield + cycle * 2
+  };
+  S.player.shield = 0;
+  S.discard.push(...S.hand); S.hand = [];
+  S.deck = shuffle(S.deck.concat(S.discard)); S.discard = [];
+  S.turn = 1;
+  rollIntent(true);
+  startPlayerTurn(true);
+}
+
+function startPlayerTurn(first){
+  S.energy = CONFIG.energyPerTurn;
+  S.maxEnergy = CONFIG.energyPerTurn;
+  S.combo = 0;
+  drawCards(first ? CONFIG.openingHand : CONFIG.drawPerTurn);
+  S.busy = false;
+  render();
+}
+
+function rollIntent(first){
+  const e = S.enemy, r = Math.random();
+  if (!first && e.hp <= e.maxHp * 0.35 && r < 0.22)      S.intent = { kind:"heal",   amount: 8 + S.level };
+  else if (!first && r < 0.30)                            S.intent = { kind:"shield", amount: e.shieldGain };
+  else if (!first && r < 0.40)                            S.intent = { kind:"charge", amount: 4 };
+  else                                                    S.intent = { kind:"attack", amount: e.atk + rand(0, 3) };
+}
+
+/* ================= CORE ACTIONS ================= */
+function playCard(index, el){
+  if (!S || S.busy || S.over) return;
+  const id = S.hand[index], card = cardById(id);
+  if (!card || card.cost > S.energy){ buzz(); log(`Not enough ⚡ for <b>${card ? card.name : "that card"}</b>.`); return; }
+  S.busy = true;
+  S.energy -= card.cost;
+  S.hand.splice(index, 1);
+  S.discard.push(id);
+  const comboBonus = S.combo;              // +1 power per earlier card this turn
+  S.combo++;
+  if (el) el.classList.add("playing");
+  beep(card.type === "attack" ? 520 : 660, 0.09);
+  // Update energy now, but don't re-render the hand yet or the play animation is cut off.
+  $("energyLabel").textContent = `${S.energy} / ${S.maxEnergy}`;
+  $("energyOrbs").innerHTML = Array.from({ length: S.maxEnergy }, (_, i) =>
+    `<span class="orb${i < S.energy ? "" : " spent"}">⚡</span>`).join("");
+  setTimeout(() => { resolveCard(card, comboBonus); S.busy = false; render(); checkEnd(); }, 330);
+}
+
+function resolveCard(card, comboBonus){
+  const p = S.player, e = S.enemy, fx = card.fx || {};
+  const power = card.power + (card.power > 0 ? comboBonus : 0);
+  const comboNote = comboBonus && card.power > 0 ? ` <span class="combo">(combo +${comboBonus})</span>` : "";
+  if (card.type === "attack"){
+    const counter = BEATS[card.element] === e.element;
+    let dmg = counter ? Math.round(power * CONFIG.counterBonus) : power;
+    const dealt = damageEnemy(dmg, !!fx.pierce);
+    log(`${card.icon} <b>${card.name}</b> hits for <b>${dealt}</b>${counter ? " — <b>element counter! +50%</b>" : ""}${comboNote}.`);
+    if (fx.burn){ e.burn += fx.burn; floater("enemy", "🔥 Burn " + e.burn, "#ff9a5c"); }
+    if (fx.weak){ e.weak += fx.weak; floater("enemy", "🌀 Weak " + e.weak, "#c39bff"); }
+  } else if (card.type === "shield"){
+    p.shield += power; floater("player", "🛡️ +" + power, "#5ec8ff");
+    log(`${card.icon} <b>${card.name}</b>: +<b>${power}</b> shield${comboNote}.`);
+  } else if (card.type === "heal"){
+    const healed = healPlayer(power); floater("player", "💚 +" + healed, "#4ade80");
+    log(`${card.icon} <b>${card.name}</b>: healed <b>${healed}</b> HP${comboNote}.`);
+  } else {
+    log(`${card.icon} <b>${card.name}</b> cast${comboNote}.`);
+  }
+  if (fx.shieldSelf){ p.shield += fx.shieldSelf; floater("player", "🛡️ +" + fx.shieldSelf, "#5ec8ff"); }
+  if (fx.healSelf){ const h = healPlayer(fx.healSelf); if (h) floater("player", "💚 +" + h, "#4ade80"); }
+  if (fx.energy){ S.energy += fx.energy; S.maxEnergy += fx.energy; floater("player", "⚡ +" + fx.energy, "#ffc94d"); }
+  if (fx.draw) drawCards(fx.draw);
+  S.score += 2;
+}
+
+function damageEnemy(dmg, pierce){
+  const e = S.enemy; let remaining = dmg;
+  if (!pierce && e.shield > 0){
+    const blocked = Math.min(e.shield, remaining);
+    e.shield -= blocked; remaining -= blocked;
+    if (blocked) floater("enemy", "🛡️ -" + blocked, "#9fd8ff");
+  }
+  e.hp = Math.max(0, e.hp - remaining);
+  floater("enemy", "-" + remaining, remaining >= 15 ? "#ffd23f" : "#ff5d73", remaining >= 15);
+  hitFx("enemyBox", "enemyAvatar");
+  beep(180, 0.12, "sawtooth");
+  return remaining;
+}
+
+function damagePlayer(dmg){
+  const p = S.player; let remaining = dmg;
+  if (p.shield > 0){
+    const blocked = Math.min(p.shield, remaining);
+    p.shield -= blocked; remaining -= blocked;
+    if (blocked) floater("player", "🛡️ -" + blocked, "#9fd8ff");
+  }
+  p.hp = Math.max(0, p.hp - remaining);
+  floater("player", "-" + remaining, "#ff5d73", remaining >= 14);
+  hitFx("playerBox", "playerAvatar");
+  beep(140, 0.14, "sawtooth");
+  return remaining;
+}
+
+function healPlayer(amount){
+  const before = S.player.hp;
+  S.player.hp = Math.min(S.player.maxHp, S.player.hp + amount);
+  return S.player.hp - before;
+}
+
+function drawCards(n){
+  for (let i = 0; i < n; i++){
+    if (S.hand.length >= CONFIG.maxHand) break;
+    if (!S.deck.length){ S.deck = shuffle(S.discard); S.discard = []; }
+    if (!S.deck.length) break;
+    S.hand.push(S.deck.pop());
+  }
+}
+
+function endTurn(){
+  if (!S || S.busy || S.over) return;
+  S.busy = true; render();
+  const e = S.enemy;
+  setTimeout(() => {
+    if (e.burn > 0){
+      e.hp = Math.max(0, e.hp - e.burn);
+      floater("enemy", "🔥 -" + e.burn, "#ff9a5c");
+      log(`🔥 Burn scorches <b>${e.name}</b> for <b>${e.burn}</b>.`);
+      render();
+      if (checkEnd()) return;
+    }
+    setTimeout(enemyAct, 650);
+  }, 350);
+}
+
+function enemyAct(){
+  const e = S.enemy, intent = S.intent;
+  if (intent.kind === "attack"){
+    const raw = Math.max(1, intent.amount - e.weak);
+    const dealt = damagePlayer(raw);
+    log(`${e.icon} <b>${e.name}</b> attacks for <b>${raw}</b>${e.weak ? ` (weakened by ${e.weak})` : ""} — you take <b>${dealt}</b>.`);
+  } else if (intent.kind === "shield"){
+    e.shield += intent.amount; floater("enemy", "🛡️ +" + intent.amount, "#9fd8ff");
+    log(`${e.icon} <b>${e.name}</b> raises <b>${intent.amount}</b> shield. Pierce it or burn through!`);
+  } else if (intent.kind === "heal"){
+    const before = e.hp; e.hp = Math.min(e.maxHp, e.hp + intent.amount);
+    floater("enemy", "💚 +" + (e.hp - before), "#4ade80");
+    log(`${e.icon} <b>${e.name}</b> heals <b>${e.hp - before}</b> HP. Finish it fast!`);
+  } else if (intent.kind === "charge"){
+    e.atk += intent.amount; floater("enemy", "💢 ATK +" + intent.amount, "#ffb3bf");
+    log(`${e.icon} <b>${e.name}</b> charges up: attack <b>+${intent.amount}</b> from now on!`);
+  }
+  e.weak = Math.max(0, e.weak - 2);
+  S.turn++;
+  render();
+  if (checkEnd()) return;
+  rollIntent(false);
+  setTimeout(() => { startPlayerTurn(false); log(`— Turn ${S.turn} · Level ${S.level} — Your move, mage.`); }, 700);
+}
+
+function checkEnd(){
+  if (S.enemy.hp <= 0){
+    S.over = true;
+    const bonus = 100 + S.level * 25 + S.player.hp;
+    S.score += bonus;
+    beep(880, 0.18); setTimeout(() => beep(1174, 0.22), 140);
+    const healed = healPlayer(CONFIG.healOnWin);
+    $("draftTitle").textContent = `🏆 Level ${S.level} cleared!`;
+    $("draftText").innerHTML = `<b>${S.enemy.name}</b> defeated (+${bonus} pts). You heal <b>${healed} HP</b>. Choose 1 card to add to your deck:`;
+    showDraft();
+    render();
+    return true;
+  }
+  if (S.player.hp <= 0){
+    S.over = true;
+    beep(220, 0.35, "triangle");
+    $("overTitle").textContent = "💀 Defeated at Level " + S.level;
+    $("overText").innerHTML = `<b>${S.enemy.name}</b> wins this time. Tip: block its big attacks, counter its element, and save your finisher for a high combo.`;
+    $("overLevel").textContent = S.level;
+    $("overScore").textContent = S.score;
+    $("overDeck").textContent = S.deck.length + S.hand.length + S.discard.length;
+    $("overOverlay").classList.remove("hidden");
+    render();
+    return true;
+  }
+  return false;
+}
+
+function showDraft(){
+  const row = $("draftRow"); row.innerHTML = "";
+  const picks = shuffle(CARD_POOL.filter(c => c.rarity !== "common").slice()).slice(0, 3);
+  picks.forEach(card => {
+    const el = cardElement(card, true);
+    el.title = "Add " + card.name + " to your deck";
+    el.addEventListener("click", () => {
+      S.deck.push(card.id);
+      $("draftOverlay").classList.add("hidden");
+      S.level++; S.over = false;
+      startLevel();
+      log(`🃏 <b>${card.name}</b> added to your deck. Level <b>${S.level}</b>: <b>${S.enemy.name}</b> ${ELEMENT_ICON[S.enemy.element]} appears!`);
+    });
+    row.appendChild(el);
+  });
+  $("draftOverlay").classList.remove("hidden");
+}
+
+/* ================= RENDER ================= */
+const $ = id => document.getElementById(id);
+function log(html){ $("log").innerHTML = html; }
+function rand(a, b){ return a + Math.floor(Math.random() * (b - a + 1)); }
+function shuffle(a){ for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+function cardElement(card, inDraft){
+  const el = document.createElement("div");
+  el.className = `card rarity-${card.rarity} el-${card.element}`;
+  const counter = S && S.enemy && card.type === "attack" && BEATS[card.element] === S.enemy.element;
+  el.innerHTML =
+    `<div class="cost">${card.cost}</div>
+     <div class="rarity">${card.rarity}</div>
+     <div class="icon">${card.icon}</div>
+     <div class="cname">${card.name}</div>
+     <div class="ctype">${ELEMENT_ICON[card.element]} ${card.element} · ${card.type}</div>
+     <div class="ctext">${card.text}</div>` +
+    (counter && !inDraft ? `<div class="counter">★ COUNTER +50%</div>` : "");
+  return el;
+}
+
+function statusPills(who){
+  const out = [];
+  if (who.shield > 0) out.push(`<span class="status shield">🛡️ Shield ${who.shield}</span>`);
+  if (who.burn) out.push(`<span class="status burn">🔥 Burn ${who.burn}/turn</span>`);
+  if (who.weak) out.push(`<span class="status weak">🌀 Weak ${who.weak}</span>`);
+  return out.join("") || `<span class="status">No effects</span>`;
+}
+
+function render(){
+  if (!S) return;
+  const p = S.player, e = S.enemy;
+  $("hudLevel").textContent = S.level;
+  $("hudScore").textContent = S.score;
+  $("hudDeck").textContent = S.deck.length;
+  $("hudDiscard").textContent = S.discard.length;
+  $("comboPill").textContent = S.combo === 0
+    ? "Combo ×0 — play cards to build power"
+    : `🔥 Combo ×${S.combo} — next card +${S.combo} power`;
+
+  $("enemyName").textContent = `${e.name} · Lv ${S.level}`;
+  $("enemyAvatar").firstChild.textContent = e.icon;
+  $("enemyElem").textContent = ELEMENT_ICON[e.element];
+  const intentEl = $("enemyIntent"), it = S.intent;
+  if (it.kind === "attack"){ intentEl.textContent = `⚔️ Attacks for ${Math.max(1, it.amount - e.weak)}`; intentEl.className = "intent"; }
+  else if (it.kind === "shield"){ intentEl.textContent = `🛡️ Will shield +${it.amount}`; intentEl.className = "intent calm"; }
+  else if (it.kind === "heal"){ intentEl.textContent = `💚 Will heal ${it.amount}`; intentEl.className = "intent calm"; }
+  else { intentEl.textContent = `💢 Charging: ATK +${it.amount}`; intentEl.className = "intent"; }
+
+  setBar("enemy", e.hp, e.maxHp);
+  setBar("player", p.hp, p.maxHp);
+  $("enemyStatus").innerHTML = statusPills(e);
+  $("playerStatus").innerHTML = statusPills(p);
+  $("turnLabel").textContent = S.over ? "Duel over" : (S.busy ? "Foe's turn…" : `Your turn · Turn ${S.turn}`);
+
+  $("energyLabel").textContent = `${S.energy} / ${S.maxEnergy}`;
+  $("energyOrbs").innerHTML = Array.from({ length: S.maxEnergy }, (_, i) =>
+    `<span class="orb${i < S.energy ? "" : " spent"}">⚡</span>`).join("");
+  $("endTurnBtn").disabled = S.busy || S.over;
+
+  const hand = $("hand"); hand.innerHTML = "";
+  S.hand.forEach((id, i) => {
+    const card = cardById(id);
+    const el = cardElement(card, false);
+    if (card.cost > S.energy) el.classList.add("unaffordable");
+    el.title = card.cost > S.energy ? "Not enough energy" : "Play " + card.name;
+    el.addEventListener("click", () => playCard(i, el));
+    hand.appendChild(el);
+  });
+  if (!S.hand.length) hand.innerHTML = `<p style="color:var(--muted);align-self:center">No cards in hand — press End Turn to draw.</p>`;
+}
+
+function setBar(who, hp, maxHp){
+  const pct = Math.max(0, Math.min(100, hp / maxHp * 100));
+  $(who + "Hp").style.width = pct + "%";
+  $(who + "Ghost").style.width = pct + "%";
+  $(who + "HpLabel").textContent = `${hp} / ${maxHp} HP`;
+}
+
+function floater(who, text, color, big){
+  const box = $(who + "Box"), arena = $("arena");
+  const el = document.createElement("div");
+  el.className = "floater"; el.textContent = text;
+  el.style.color = color; if (big) el.style.fontSize = "38px";
+  el.style.left = (box.offsetLeft + 70 + rand(-26, 26)) + "px";
+  el.style.top = (box.offsetTop + 6) + "px";
+  arena.appendChild(el);
+  setTimeout(() => el.remove(), 1100);
+}
+function hitFx(boxId, avatarId){
+  const box = $(boxId), av = $(avatarId);
+  box.classList.remove("shake"); av.classList.remove("flash");
+  void box.offsetWidth;
+  box.classList.add("shake"); av.classList.add("flash");
+}
+
+/* ================= SOUND (tiny synth, no audio files) ================= */
+function beep(freq, dur, type){
+  if (!soundOn) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type || "sine"; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.12, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    o.connect(g).connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + dur);
+  } catch (_) { /* audio unavailable — game continues silently */ }
+}
+function buzz(){ beep(120, 0.15, "square"); }
+
+/* ================= WIRING ================= */
+$("diffRow").addEventListener("click", ev => {
+  const btn = ev.target.closest(".diff"); if (!btn) return;
+  difficulty = btn.dataset.diff;
+  document.querySelectorAll(".diff").forEach(b => b.classList.toggle("sel", b === btn));
+});
+let resumeOnly = false;
+$("startBtn").addEventListener("click", () => {
+  $("startOverlay").classList.add("hidden");
+  if (!resumeOnly) newRun();
+  resumeOnly = false;
+});
+$("helpBtn").addEventListener("click", () => {
+  resumeOnly = !!(S && !S.over);
+  $("startOverlay").classList.remove("hidden");
+  $("startBtn").textContent = resumeOnly ? "▶ Back to Duel" : "▶ Start Duel";
+});
+$("restartBtn").addEventListener("click", () => {
+  ["draftOverlay", "overOverlay"].forEach(id => $(id).classList.add("hidden"));
+  $("startBtn").textContent = "▶ Start Duel";
+  $("startOverlay").classList.remove("hidden");
+});
+$("againBtn").addEventListener("click", () => {
+  $("overOverlay").classList.add("hidden");
+  $("startOverlay").classList.remove("hidden");
+});
+$("skipDraftBtn").addEventListener("click", () => {
+  const healed = healPlayer(CONFIG.skipDraftHeal);
+  $("draftOverlay").classList.add("hidden");
+  S.level++; S.over = false;
+  startLevel();
+  log(`💚 Skipped the draft, healed <b>${healed}</b> more. Level <b>${S.level}</b>: <b>${S.enemy.name}</b> appears!`);
+});
+$("endTurnBtn").addEventListener("click", endTurn);
+$("soundBtn").addEventListener("click", () => {
+  soundOn = !soundOn;
+  $("soundBtn").textContent = soundOn ? "🔊 Sound" : "🔇 Muted";
+});
+document.addEventListener("keydown", ev => {
+  if (ev.key === " " || ev.key === "Enter"){
+    if (!$("startOverlay").classList.contains("hidden")) return;
+    ev.preventDefault(); endTurn();
+  }
+  const n = parseInt(ev.key, 10);
+  if (n >= 1 && n <= 8 && S && S.hand[n - 1]) playCard(n - 1, $("hand").children[n - 1]);
+});
+
+/* Boot: show a live board behind the start overlay.
+   Tip: open with #play in the URL to skip straight into the duel (handy for screenshots/demos). */
+newRun();
+if (location.hash === "#play") $("startOverlay").classList.add("hidden");
+/* Screenshot staging: ?shot=play|win|lose jumps to that real screen (same UI the player sees). */
+const shot = new URLSearchParams(location.search).get("shot");
+if (shot === "play" || shot === "win" || shot === "lose"){
+  $("startOverlay").classList.add("hidden");
+  if (shot === "win"){ S.level = 3; S.score = 420; S.enemy.hp = 0; checkEnd(); }
+  if (shot === "lose"){ S.level = 5; S.score = 980; S.player.hp = 0; checkEnd(); }
+}
+</script>
+</body>
+</html>
