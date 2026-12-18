@@ -1,5 +1,9 @@
 # Aether Clash — Elemental Card Duel Tower
 
+[![make.fun · best-card-game-20261218-0000](https://make.fun/badge/best-card-game-20261218-0000.svg)](https://make.fun/bounty/best-card-game-20261218-0000?utm_source=github&utm_medium=readme&utm_campaign=best-card-game-20261218-0000)
+[![rank](https://make.fun/badge/best-card-game-20261218-0000/qingzhao-li2/makefun-aether-clash/rank.svg)](https://make.fun/bounty/best-card-game-20261218-0000/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-card-game-20261218-0000)
+[![reward](https://make.fun/badge/best-card-game-20261218-0000/qingzhao-li2/makefun-aether-clash/reward.svg)](https://make.fun/bounty/best-card-game-20261218-0000?utm_source=github&utm_medium=readme&utm_campaign=best-card-game-20261218-0000)
+
 A single-file, offline-playable elemental card duel. Spend 3 energy per turn,
 exploit the water > fire > nature > water counter triangle (+50% damage) and
 chain combos (each extra card played in a turn gains +1 power). Enemies
@@ -30,6 +34,3 @@ readable decision. Win a floor, draft 1 of 3 new cards, and climb against
 - `main.ts`, `serve.ts`, `vendor/makefun-game.ts` — the make.fun kit starter:
   `main.ts` copies `game/` and `screenshots/` to the output directory and
   writes `dossier.json`; `node serve.ts` serves the game locally
-
-Built for the make.fun bounty "Make the best card game"
-(best-card-game-20261218-0000). MIT licensed.
