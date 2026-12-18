@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Aether Clash — Card Duel</title>
 <style>
-  /* ============ Aether Clash — single-file card duel prototype ============
+  /* ============ Aether Clash — single-file elemental card duel ============
      No external libraries, fonts, images or network requests. Offline-safe.
-     ADAPT (tomorrow): theme/colors in :root, cards in CARD_POOL,
-     enemies in ENEMIES, balance in CONFIG — all in the <script> below. */
+     Theme/colors live in :root; cards in CARD_POOL, enemies in ENEMIES and
+     balance in CONFIG — all in the <script> at the bottom of this file. */
   :root{
     --bg:#12101f; --bg2:#1c1836; --panel:#221d42; --panel2:#2b2454;
     --ink:#f4f1ff; --muted:#b9b2d9; --gold:#ffc94d; --red:#ff5d73;
@@ -231,7 +231,7 @@
     </p>
   </section>
 
-  <footer>Aether Clash · a 3–5 minute duel · beat each foe, draft a new card, climb as far as you can.</footer>
+  <footer>Aether Clash · a 3–5 minute duel · beat each foe, draft a new card, and climb as far as you can.</footer>
 </div>
 
 <!-- Start / help overlay -->
@@ -261,7 +261,7 @@
     <h2 id="draftTitle">🏆 Victory!</h2>
     <p id="draftText">You heal 10 HP. Choose 1 card to add to your deck:</p>
     <div class="draftrow" id="draftRow"></div>
-    <button class="btn ghost" id="skipDraftBtn">Skip (heal +6 more instead)</button>
+    <button class="btn ghost" id="skipDraftBtn">Skip (heal +7 more instead)</button>
   </div>
 </div>
 
@@ -288,7 +288,7 @@ const CONFIG = {
   drawPerTurn: 2,
   maxHand: 8,
   healOnWin: 10,
-  skipDraftHeal: 6,
+  skipDraftHeal: 7,
   counterBonus: 1.5,          // +50% damage vs countered element
   difficulties: {
     easy:   { playerHp: 70, enemyHpMul: 0.85, enemyAtkMul: 0.8 },
